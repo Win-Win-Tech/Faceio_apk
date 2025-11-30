@@ -191,7 +191,7 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
   const getRoleColor = (role?: string) => {
     switch (role?.toLowerCase()) {
       case 'admin':
-        return 'rgba(79, 77, 185, 1)';
+        return '#2262a2ff';
       case 'superadmin':
         return '#1976d2';
       case 'manager':

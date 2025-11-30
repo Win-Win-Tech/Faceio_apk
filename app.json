@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.faceio.mobile.faceio"
+      "bundleIdentifier": "com.faceioadmin.mobile.faceio"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +18,7 @@
         "backgroundColor": "#ffffff"
       },
       "googleServicesFile": "./google-services.json",
-      "package": "com.faceio.mobile.faceio"
+      "package": "com.faceioadmin.mobile.faceio"
     },
     "web": {
       "bundler": "metro",

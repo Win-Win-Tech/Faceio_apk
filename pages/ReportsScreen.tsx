@@ -63,36 +63,38 @@ const MobileDropdown: React.FC<any> = ({ value, onValueChange, options = [], con
       </TouchableOpacity>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <TouchableOpacity 
-          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16 }} 
-          activeOpacity={1} 
+        <TouchableOpacity
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16 }}
+          activeOpacity={1}
           onPress={() => setOpen(false)}
         >
-          <View style={{ width: '100%', maxWidth: 400, backgroundColor: COLORS.surface, borderRadius: 12, paddingVertical: 8, maxHeight: 320, ...Platform.select({
-            ios: {
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.3,
-              shadowRadius: 8,
-            },
-            android: {
-              elevation: 8,
-            },
-          }) }}>
+          <View style={{
+            width: '100%', maxWidth: 400, backgroundColor: COLORS.surface, borderRadius: 12, paddingVertical: 8, maxHeight: 320, ...Platform.select({
+              ios: {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.3,
+                shadowRadius: 8,
+              },
+              android: {
+                elevation: 8,
+              },
+            })
+          }}>
             <ScrollView>
               {options.map((opt: any, index: number) => (
                 <TouchableOpacity
                   key={String(opt.value)}
                   onPress={() => { onValueChange(opt.value); setOpen(false); }}
-                  style={{ 
-                    paddingVertical: 14, 
-                    paddingHorizontal: 16, 
-                    borderBottomWidth: index < options.length - 1 ? 1 : 0, 
+                  style={{
+                    paddingVertical: 14,
+                    paddingHorizontal: 16,
+                    borderBottomWidth: index < options.length - 1 ? 1 : 0,
                     borderBottomColor: COLORS.border,
                     backgroundColor: opt.value === value ? COLORS.primaryLight : 'transparent'
                   }}
                 >
-                  <Text style={{ 
+                  <Text style={{
                     color: opt.value === value ? COLORS.primary : COLORS.text,
                     fontWeight: opt.value === value ? '600' : '400',
                     fontSize: 15
@@ -107,6 +109,7 @@ const MobileDropdown: React.FC<any> = ({ value, onValueChange, options = [], con
       </Modal>
     </>
   );
+
 };
 
 interface ToastMessage {
@@ -127,8 +130,8 @@ export const ReportsScreen: React.FC = (): React.ReactElement => {
   // Importing here to keep top-of-file diffs small — module is lightweight.
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { API_BASE_URL } = require('../config/apiConfig');
-  const [activeTab, setActiveTab] = useState<'today' | 'monthly' >('today');
-  
+  const [activeTab, setActiveTab] = useState<'today' | 'monthly'>('today');
+
   // Today's data
   const [todayData, setTodayData] = useState<any[]>([]);
   const [todayLoading, setTodayLoading] = useState(false);
@@ -159,30 +162,91 @@ export const ReportsScreen: React.FC = (): React.ReactElement => {
   const [payrollMonth, setPayrollMonth] = useState(getCurrentMonth());
 
   const [selectedMonth, setSelectedMonth] = useState(() => {
-  const d = new Date();
-  const months = ['January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'];
-  return `${months[d.getMonth()]} ${d.getFullYear()}`;
-});
+    const d = new Date();
+    const months = ['January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'];
+    return `${months[d.getMonth()]} ${d.getFullYear()}`;
+  });
 
-const [tempSelectedMonth, setTempSelectedMonth] = useState(() => {
-  const months = ['January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'];
-  return months[new Date().getMonth()];
-});
+  const [tempSelectedMonth, setTempSelectedMonth] = useState(() => {
+    const months = ['January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'];
+    return months[new Date().getMonth()];
+  });
 
-const convertToAPIFormat = (monthYear: string): string => {
-  const months = ['January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'];
-  
-  const [monthName, year] = monthYear.split(' ');
-  const monthIndex = months.indexOf(monthName);
-  
-  if (monthIndex === -1) return monthYear; // Already in YYYY-MM format
-  
-  const monthNumber = String(monthIndex + 1).padStart(2, '0');
-  return `${year}-${monthNumber}`;
-};
+  const convertToAPIFormat = (monthYear: string): string => {
+    const months = ['January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'];
+
+    const [monthName, year] = monthYear.split(' ');
+    const monthIndex = months.indexOf(monthName);
+
+    if (monthIndex === -1) return monthYear; // Already in YYYY-MM format
+
+    const monthNumber = String(monthIndex + 1).padStart(2, '0');
+    return `${year}-${monthNumber}`;
+  };
+
+  const renderMonthlyItem = ({ item }: { item: any }) => {
+    const present = Number(item.present ?? 0);
+    const absent = Number(item.absent ?? 0);
+    const percentage = calculateAttendancePercentage(present, absent);
+    const status = getAttendanceStatus(percentage);
+
+    return (
+      <View style={styles.monthlyCard}>
+        <View style={styles.monthlyCardHeader}>
+          <View style={styles.monthlyEmployeeInfo}>
+            <View style={styles.employeeAvatar}>
+              <Text style={styles.employeeAvatarText}>{String(item.name || '?').charAt(0).toUpperCase()}</Text>
+            </View>
+            <View style={styles.employeeDetails}>
+              <Text style={styles.monthlyEmployeeName} numberOfLines={1}>{item.name || '—'}</Text>
+              <Text style={styles.monthlyEmployeeId}>Present: {present} • Absent: {absent}</Text>
+            </View>
+          </View>
+
+          <View style={[styles.statusBadge, { backgroundColor: `${status.color}22` }]}>
+            <Text style={[styles.statusBadgeText, { color: status.color }]}>{status.label}</Text>
+          </View>
+        </View>
+
+        <View style={styles.progressSection}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressLabel}>Attendance</Text>
+            <Text style={[styles.progressPercentage, { color: status.color }]}>{percentage}%</Text>
+          </View>
+          <View style={styles.progressBarContainer}>
+            <View style={styles.progressBarTrack}>
+              <View style={[styles.progressBarFill, { width: `${percentage}%`, backgroundColor: status.color }]} />
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.monthlyCardStats}>
+          <View style={styles.monthlyStat}>
+            <View style={[styles.monthlyStatIcon, { backgroundColor: COLORS.success + '15' }]}>
+              <MaterialIcons name="check-circle" size={18} color={COLORS.success} />
+            </View>
+            <View style={styles.monthlyStatContent}>
+              <Text style={styles.monthlyStatLabel}>Present</Text>
+              <Text style={styles.monthlyStatValue}>{present}</Text>
+            </View>
+          </View>
+
+          <View style={styles.monthlyStat}>
+            <View style={[styles.monthlyStatIcon, { backgroundColor: COLORS.error + '15' }]}>
+              <MaterialIcons name="cancel" size={18} color={COLORS.error} />
+            </View>
+            <View style={styles.monthlyStatContent}>
+              <Text style={styles.monthlyStatLabel}>Absent</Text>
+              <Text style={styles.monthlyStatValue}>{absent}</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  };
 
   // Toasts
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -232,7 +296,7 @@ const convertToAPIFormat = (monthYear: string): string => {
     setTodayError(null);
     // clear existing data while loading to avoid stale table
     setTodayData([]);
-      console.log('[Reports] loadToday - filter:', filter);
+    console.log('[Reports] loadToday - filter:', filter);
     try {
       const today = new Date();
       const fmt = (d: Date) => d.toISOString().slice(0, 10);
@@ -358,21 +422,21 @@ const convertToAPIFormat = (monthYear: string): string => {
   };
 
   const generateYears = () => {
-  const currentYear = new Date().getFullYear();
-  const years = [];
-  for (let i = 0; i < 5; i++) {
-    years.push(currentYear - i);
-  }
-  return years;
-};
+    const currentYear = new Date().getFullYear();
+    const years = [];
+    for (let i = 0; i < 5; i++) {
+      years.push(currentYear - i);
+    }
+    return years;
+  };
 
-// Helper function to get months
-const getMonths = () => {
-  return [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
-};
+  // Helper function to get months
+  const getMonths = () => {
+    return [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+  };
 
   const downloadAndOpen = async (fileUrl: string) => {
     try {
@@ -564,11 +628,11 @@ const getMonths = () => {
   }, [todayDateFilter, todayCustomStart, todayCustomEnd]);
 
   useEffect(() => {
-  if (activeTab === 'monthly') {
-    const apiFormat = convertToAPIFormat(selectedMonth);
-    loadMonthly(apiFormat);
-  }
-}, [activeTab, selectedMonth]);
+    if (activeTab === 'monthly') {
+      const apiFormat = convertToAPIFormat(selectedMonth);
+      loadMonthly(apiFormat);
+    }
+  }, [activeTab, selectedMonth]);
 
   const onChangeDate = (event: any, date?: Date) => {
     // On Android, picker closes automatically; on iOS you'll get continuous updates
@@ -620,7 +684,7 @@ const getMonths = () => {
     const present = todayData.filter(r => r.checkout).length;
     const ongoing = todayData.filter(r => !r.checkout && r.checkin).length;
     const total = todayData.length;
-    
+
     return [
       { label: 'Total Records', value: total, icon: 'receipt', color: COLORS.info },
       { label: 'Completed', value: present, icon: 'check-circle', color: COLORS.success },
@@ -640,6 +704,46 @@ const getMonths = () => {
     </View>
   );
 
+  const renderTodayItem = ({ item }: { item: any }) => {
+    const status = item.checkout ? 'Completed' : item.checkin ? 'Ongoing' : 'Absent';
+    const statusColor = item.checkout ? COLORS.success : item.checkin ? COLORS.warning : COLORS.error;
+
+    return (
+      <TouchableOpacity style={[styles.todayCard]} activeOpacity={0.85}>
+        <View style={styles.todayCardHeader}>
+          <View style={styles.monthlyEmployeeInfo}>
+            <View style={styles.employeeAvatar}>
+              <Text style={styles.employeeAvatarText}>{String(item.employee || '—').charAt(0).toUpperCase()}</Text>
+            </View>
+            <View style={styles.employeeDetails}>
+              <Text style={styles.monthlyEmployeeName} numberOfLines={1}>{item.employee || item.name || '—'}</Text>
+              <Text style={styles.monthlyEmployeeId}>{item.date || '—'}</Text>
+            </View>
+          </View>
+
+          <View style={[styles.statusBadge, { backgroundColor: `${statusColor}22` }]}>
+            <Text style={[styles.statusBadgeText, { color: statusColor }]}>{status}</Text>
+          </View>
+        </View>
+
+        <View style={styles.progressSection}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressLabel}>Check-in</Text>
+            <Text style={styles.progressLabel}>{item.checkin || '—'}</Text>
+          </View>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressLabel}>Check-out</Text>
+            <Text style={styles.progressLabel}>{item.checkout || '—'}</Text>
+          </View>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressLabel}>Duration</Text>
+            <Text style={styles.progressLabel}>{item.duration || '—'}</Text>
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   const renderTodayTab = () => (
     <View style={styles.tabContent}>
       {/* Stats Section */}
@@ -649,37 +753,60 @@ const getMonths = () => {
 
       {/* Controls */}
       <View style={styles.controlsSection}>
-        <View style={[styles.filterRow, { alignItems: 'center' }]}> 
-            {/* <Text style={styles.filterLabel}>
+        <View style={[styles.filterRow, { alignItems: 'center' }]}>
+          {/* <Text style={styles.filterLabel}>
               <MaterialIcons name="date-range" size={14} color={COLORS.textSecondary} />{' '}
               Range
             </Text> */}
-              <MobileDropdown
-                value={todayDateFilter}
-                onValueChange={(val: string) => {
-                  setTodayDateFilter(val as any);
-                  if (val === 'custom') {
-                    // open the start date picker so user can select range
-                    setTodayCustomStart(null);
-                    setTodayCustomEnd(null);
-                    setShowTodayPickerFor('start');
-                    setPickerDate(new Date());
-                  } else {
-                    setTodayCustomStart(null);
-                    setTodayCustomEnd(null);
-                    // pass the selected value so loadToday uses the new filter immediately
-                    loadToday(val as any);
-                  }
-                }}
-                options={[
-                  { label: 'Today', value: 'today' },
-                  { label: 'Yesterday', value: 'yesterday' },
-                  { label: 'This week', value: 'week' },
-                  { label: 'Date range', value: 'custom' },
-                ]}
-                containerStyle={{}}
-              />
+
         </View>
+      </View>
+
+
+
+      {/* Action Buttons */}
+      <View style={styles.controlsRowRight}>
+        <MobileDropdown
+          value={todayDateFilter}
+          onValueChange={(val: string) => {
+            setTodayDateFilter(val as any);
+            if (val === 'custom') {
+              // open the start date picker so user can select range
+              setTodayCustomStart(null);
+              setTodayCustomEnd(null);
+              setShowTodayPickerFor('start');
+              setPickerDate(new Date());
+            } else {
+              setTodayCustomStart(null);
+              setTodayCustomEnd(null);
+              // pass the selected value so loadToday uses the new filter immediately
+              loadToday(val as any);
+            }
+          }}
+          options={[
+            { label: 'Today', value: 'today' },
+            { label: 'Yesterday', value: 'yesterday' },
+            { label: 'This week', value: 'week' },
+            { label: 'Date range', value: 'custom' },
+          ]}
+          containerStyle={{}}
+        />
+        <TouchableOpacity
+          style={[styles.iconButton, styles.refreshButton]}
+          onPress={() => loadToday()}
+          disabled={todayLoading || (todayDateFilter === 'custom' && (!todayCustomStart || !todayCustomEnd || (todayCustomStart && todayCustomEnd && todayCustomStart > todayCustomEnd)))}
+        >
+          <MaterialIcons name="refresh" size={20} color={COLORS.primary} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.primaryButton, todayData.length === 0 && styles.disabledButton]}
+          onPress={() => handleExportToday()}
+          disabled={todayData.length === 0 || (todayDateFilter === 'custom' && (!todayCustomStart || !todayCustomEnd || (todayCustomStart && todayCustomEnd && todayCustomStart > todayCustomEnd)))}
+        >
+          <MaterialIcons name="file-download" size={18} color={COLORS.surface} />
+          <Text style={styles.primaryButtonText}>Export</Text>
+        </TouchableOpacity>
       </View>
 
       {todayDateFilter === 'custom' && (
@@ -694,7 +821,7 @@ const getMonths = () => {
               >
                 <MaterialIcons name="calendar-today" size={16} color={todayCustomStart ? COLORS.primary : COLORS.textSecondary} />
                 <Text style={[styles.dateSelectText, todayCustomStart && styles.dateSelectTextActive]}>
-                  {todayCustomStart ? todayCustomStart.toISOString().slice(0,10) : 'Select date'}
+                  {todayCustomStart ? todayCustomStart.toISOString().slice(0, 10) : 'Select date'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -710,7 +837,7 @@ const getMonths = () => {
               >
                 <MaterialIcons name="calendar-today" size={16} color={todayCustomEnd ? COLORS.primary : COLORS.textSecondary} />
                 <Text style={[styles.dateSelectText, todayCustomEnd && styles.dateSelectTextActive]}>
-                  {todayCustomEnd ? todayCustomEnd.toISOString().slice(0,10) : 'Select date'}
+                  {todayCustomEnd ? todayCustomEnd.toISOString().slice(0, 10) : 'Select date'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -739,34 +866,14 @@ const getMonths = () => {
         />
       )}
 
-      {/* Action Buttons */}
-      <View style={styles.controlsRowRight}>
-        <TouchableOpacity
-          style={[styles.iconButton, styles.refreshButton]}
-          onPress={() => loadToday()}
-          disabled={todayLoading || (todayDateFilter === 'custom' && (!todayCustomStart || !todayCustomEnd || (todayCustomStart && todayCustomEnd && todayCustomStart > todayCustomEnd)))}
-        >
-          <MaterialIcons name="refresh" size={20} color={COLORS.primary} />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.primaryButton, todayData.length === 0 && styles.disabledButton]}
-          onPress={() => handleExportToday()}
-          disabled={todayData.length === 0 || (todayDateFilter === 'custom' && (!todayCustomStart || !todayCustomEnd || (todayCustomStart && todayCustomEnd && todayCustomStart > todayCustomEnd)))}
-        >
-          <MaterialIcons name="file-download" size={18} color={COLORS.surface} />
-          <Text style={styles.primaryButtonText}>Export</Text>
-        </TouchableOpacity>
-      </View>
-
       {/* Debug panel toggle */}
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 }}>
+      {/* <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 }}>
         <TouchableOpacity onPress={() => setShowDebugPanel(s => !s)} style={{ padding: 8 }}>
           <Text style={{ color: COLORS.textSecondary, fontSize: 12 }}>{showDebugPanel ? 'Hide debug' : 'Show debug'}</Text>
         </TouchableOpacity>
-      </View>
+      </View> */}
 
-      {showDebugPanel && (
+      {/* {showDebugPanel && (
         <View style={{ backgroundColor: '#fff4', padding: 12, borderRadius: 8, marginBottom: 12 }}>
           <Text style={{ fontWeight: '700', marginBottom: 6 }}>Debug</Text>
           <Text style={{ color: COLORS.textSecondary }}>Filter: {String(todayDateFilter)}</Text>
@@ -781,7 +888,7 @@ const getMonths = () => {
             <Text style={{ fontFamily: Platform.OS === 'ios' ? 'Courier' : undefined, color: COLORS.text }}>{JSON.stringify(todayData.slice(0,10), null, 2)}</Text>
           </ScrollView>
         </View>
-      )}
+      )} */}
 
       {/* Data Display */}
       {todayLoading ? (
@@ -804,42 +911,13 @@ const getMonths = () => {
           <Text style={styles.emptyMessage}>No attendance data available for today</Text>
         </View>
       ) : (
-        <View style={styles.tableWrapper}>
-          {/* Fixed left columns: Employee + Date */}
-          <View style={styles.fixedColumn}>
-            <View style={[styles.tableRow, styles.tableHeader]}> 
-              <Text style={[styles.tableCell, styles.headerCell, styles.fixedCell, { width: 140 }]}>Employee</Text>
-            </View>
-
-            {todayData.map((row, index) => (
-              <View key={`fixed-${index}`} style={[styles.tableRow, styles.dataRow]}> 
-                <Text style={[styles.tableCell, styles.boldCell, styles.fixedCell, { width: 140 }]} numberOfLines={1}>
-                  {row.employee || '—'}
-                </Text>
-              </View>
-            ))}
-          </View>
-
-          {/* Scrollable remaining columns */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tableScroll}>
-            <View style={styles.table}>
-              <View style={[styles.tableRow, styles.tableHeader]}>
-                <Text style={[styles.tableCell, styles.headerCell, styles.fixedCell, { width: 100 }]}>Date</Text>
-                <Text style={[styles.tableCell, styles.headerCell, { width: 100 }]}>Check-in</Text>
-                <Text style={[styles.tableCell, styles.headerCell, { width: 100 }]}>Check-out</Text>
-                <Text style={[styles.tableCell, styles.headerCell, { width: 100 }]}>Duration</Text>
-              </View>
-              {todayData.map((row, index) => (
-                <View key={`scroll-${index}`} style={[styles.tableRow, styles.dataRow]}>
-                  <Text style={[styles.tableCell, styles.fixedCell, { width: 100 }]}>{row.date || '—'}</Text>
-                  <Text style={[styles.tableCell, { width: 100 }]}>{row.checkin || '—'}</Text>
-                  <Text style={[styles.tableCell, { width: 100 }]}>{row.checkout || '—'}</Text>
-                  <Text style={[styles.tableCell, { width: 100 }]}>{row.duration || '—'}</Text>
-                </View>
-              ))}
-            </View>
-          </ScrollView>
-        </View>
+        <FlatList
+          data={todayData}
+          keyExtractor={(it, idx) => String(it.id ?? it.employee ?? idx)}
+          renderItem={renderTodayItem}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        />
       )}
     </View>
   );
@@ -847,14 +925,14 @@ const getMonths = () => {
   // Calculate monthly statistics
   const getMonthlyStats = () => {
     if (filteredMonthlyData.length === 0) return null;
-    
+
     const totalPresent = filteredMonthlyData.reduce((sum, r) => sum + (r.present || 0), 0);
     const totalAbsent = filteredMonthlyData.reduce((sum, r) => sum + (r.absent || 0), 0);
     const totalEmployees = filteredMonthlyData.length;
-    const avgAttendance = totalEmployees > 0 
-      ? Math.round((totalPresent / (totalPresent + totalAbsent)) * 100) 
+    const avgAttendance = totalEmployees > 0
+      ? Math.round((totalPresent / (totalPresent + totalAbsent)) * 100)
       : 0;
-    
+
     return [
       { label: 'Total Employees', value: totalEmployees, icon: 'people', color: COLORS.info },
       { label: 'Total Present', value: totalPresent, icon: 'check-circle', color: COLORS.success },
@@ -875,215 +953,286 @@ const getMonths = () => {
     return { label: 'Poor', color: COLORS.error };
   };
 
- const renderMonthlyTab = () => {
-  const dayKeys = filteredMonthlyData.length > 0
-    ? Object.keys(filteredMonthlyData[0]).filter(k => !['name', 'present', 'absent'].includes(k))
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    : [];
+  const renderMonthlyTab = () => {
+    const dayKeys = filteredMonthlyData.length > 0
+      ? Object.keys(filteredMonthlyData[0]).filter(k => !['name', 'present', 'absent'].includes(k))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      : [];
 
-  return (
-    <View style={styles.tabContent}>
-      {/* Filters */}
-      <View style={styles.filterSection}>
-        <View style={styles.filterRow}>
-          <View style={[styles.filterCard, { flex: 1 }]}>
-            <Text style={styles.filterLabel}>
-              <MaterialIcons name="calendar-month" size={14} color={COLORS.textSecondary} /> Month
-            </Text>
-          <TouchableOpacity
-  style={styles.filterInput}
-  onPress={() => {
-    const [month, year] = selectedMonth.split(' ');
-    setTempSelectedMonth(month);
-    setTempSelectedYear(parseInt(year));
-    setMonthPickerVisible(true);
-  }}
-  activeOpacity={0.8}
->
-  <Text style={{ color: COLORS.text }}>{selectedMonth}</Text>
-</TouchableOpacity>
-          </View>
+    const renderMonthlyItem = ({ item }: { item: any }) => {
+      // Build date list from dayKeys and compute present/absent
+      const attendanceData: Array<{ date: string; status: string }> = [];
+      let presentCount = 0;
+      let absentCount = 0;
 
-          <TouchableOpacity
-  style={[styles.iconButton, styles.refreshButton]}
-  onPress={() => {
-    const apiFormat = convertToAPIFormat(selectedMonth);
-    loadMonthly(apiFormat);
-  }}
-  disabled={monthlyLoading}
->
-  <MaterialIcons name="refresh" size={20} color={COLORS.primary} />
-</TouchableOpacity>
-        </View>
+      dayKeys.forEach((k) => {
+        const val = item[k] ?? '-';
+        if (val === 'P') presentCount++;
+        if (val === 'A') absentCount++;
+        attendanceData.push({ date: String(k), status: String(val) });
+      });
 
-        <TouchableOpacity
-          style={[styles.primaryButton, filteredMonthlyData.length === 0 && styles.disabledButton]}
-          onPress={handleExportMonthly}
-          disabled={filteredMonthlyData.length === 0}
-        >
-          <MaterialIcons name="file-download" size={18} color={COLORS.surface} />
-          <Text style={styles.primaryButtonText}>Export</Text>
-        </TouchableOpacity>
-      </View>
+      const totalDays = dayKeys.length;
+      const attendanceRate = totalDays > 0 ? Math.round((presentCount / totalDays) * 100) : 0;
 
-      {/* Month & Year Picker Modal */}
-      {monthPickerVisible && (
-        <Modal
-          transparent={true}
-          visible={monthPickerVisible}
-          onRequestClose={() => setMonthPickerVisible(false)}
-          animationType="fade"
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>Select Month & Year</Text>
-              
-              {/* Year Selector */}
-              <View style={styles.pickerSection}>
-                <Text style={styles.pickerLabel}>Year</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.yearScroll}>
-                  {generateYears().map((year) => (
-                    <TouchableOpacity
-                      key={year}
-                      style={[
-                        styles.yearOption,
-                        tempSelectedYear === year && styles.yearOptionSelected
-                      ]}
-                      onPress={() => setTempSelectedYear(year)}
-                    >
-                      <Text style={[
-                        styles.yearOptionText,
-                        tempSelectedYear === year && styles.yearOptionTextSelected
-                      ]}>
-                        {year}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
+      let rateColor = COLORS.success;
+      let rateBg = `${COLORS.success}15`;
+      if (attendanceRate < 50) {
+        rateColor = COLORS.error;
+        rateBg = `${COLORS.error}15`;
+      } else if (attendanceRate < 75) {
+        rateColor = COLORS.warning;
+        rateBg = `${COLORS.warning}15`;
+      }
+
+      return (
+        <View style={styles.monthlyCard}>
+          <View style={styles.monthlyCardHeader}>
+            <View style={styles.monthlyEmployeeInfo}>
+              <View style={styles.employeeAvatar}>
+                <Text style={styles.employeeAvatarText}>{String(item.name || '?').charAt(0).toUpperCase()}</Text>
               </View>
-
-              {/* Month Selector */}
-              <View style={styles.pickerSection}>
-                <Text style={styles.pickerLabel}>Month</Text>
-                <ScrollView style={styles.monthList}>
-                  {getMonths().map((month, index) => (
-                    <TouchableOpacity
-                      key={month}
-                      style={[
-                        styles.monthOption,
-                        tempSelectedMonth === month && styles.monthOptionSelected
-                      ]}
-                      onPress={() => setTempSelectedMonth(month)}
-                    >
-                      <Text style={[
-                        styles.monthOptionText,
-                        tempSelectedMonth === month && styles.monthOptionTextSelected
-                      ]}>
-                        {month}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-
-              {/* Action Buttons */}
-              <View style={styles.modalButtons}>
-                <TouchableOpacity
-                  style={[styles.modalButton, styles.modalCancelButton]}
-                  onPress={() => setMonthPickerVisible(false)}
-                >
-                  <Text style={styles.modalCancelButtonText}>Cancel</Text>
-                </TouchableOpacity>
-                
-                <TouchableOpacity
-                  style={[styles.modalButton, styles.modalConfirmButton]}
-                  onPress={() => {
-                    const formattedMonth = `${tempSelectedMonth} ${tempSelectedYear}`;
-                    setSelectedMonth(formattedMonth);
-                    loadMonthly(formattedMonth);
-                    setMonthPickerVisible(false);
-                  }}
-                >
-                  <Text style={styles.modalConfirmButtonText}>Confirm</Text>
-                </TouchableOpacity>
+              <View style={styles.employeeDetails}>
+                <Text style={styles.monthlyEmployeeName} numberOfLines={1}>{item.name || '—'}</Text>
+                {/* <Text style={styles.monthlyEmployeeId}>{item.employee_id ? `ID: ${item.employee_id}` : (item.location || '')}</Text> */}
               </View>
             </View>
-          </View>
-        </Modal>
-      )}
 
-      {monthlyLoading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.centerText}>Loading monthly data...</Text>
-        </View>
-      ) : monthlyError ? (
-        <View style={styles.centerContainer}>
-          <View style={styles.errorIcon}>
-            <MaterialIcons name="error-outline" size={48} color={COLORS.error} />
+            {/* <View style={[styles.statusBadge, { backgroundColor: rateBg }]}> 
+              <Text style={[styles.statusBadgeText, { color: rateColor }]}>{attendanceRate}%</Text>
+            </View> */}
           </View>
-          <Text style={styles.errorTitle}>Error Loading Data</Text>
-          <Text style={styles.errorMessage}>{monthlyError}</Text>
-        </View>
-      ) : filteredMonthlyData.length === 0 ? (
-        <View style={styles.centerContainer}>
-          <MaterialIcons name="calendar-today" size={64} color={COLORS.border} />
-          <Text style={styles.emptyTitle}>No Data Available</Text>
-          <Text style={styles.emptyMessage}>No monthly attendance records found</Text>
-        </View>
-      ) : (
-        <View style={styles.tableWrapper}>
-          <View style={[styles.fixedColumn, { width: 160 }]}> 
-            <View style={[styles.tableRow, styles.tableHeader]}> 
-              <Text style={[styles.tableCell, styles.headerCell, styles.fixedCell, { width: 160 }]}>Employee</Text>
+
+          {/* <View style={styles.monthlyCardStats}>
+            <View style={styles.monthlyStat}>
+              <View style={[styles.monthlyStatIcon, { backgroundColor: COLORS.success + '15' }]}>
+                <MaterialIcons name="check-circle" size={18} color={COLORS.success} />
+              </View>
+              <View style={styles.monthlyStatContent}>
+                <Text style={styles.monthlyStatLabel}>Present</Text>
+                <Text style={styles.monthlyStatValue}>{presentCount}</Text>
+              </View>
             </View>
 
-            {filteredMonthlyData.map((row, index) => (
-              <View key={`fixed-${index}`} style={[styles.tableRow, styles.dataRow]}> 
-                <Text style={[styles.tableCell, styles.boldCell, styles.fixedCell, { width: 160 }]} numberOfLines={1}>
-                  {row.name || '—'}
-                </Text>
+            <View style={styles.monthlyStat}>
+              <View style={[styles.monthlyStatIcon, { backgroundColor: COLORS.error + '15' }]}>
+                <MaterialIcons name="cancel" size={18} color={COLORS.error} />
               </View>
-            ))}
+              <View style={styles.monthlyStatContent}>
+                <Text style={styles.monthlyStatLabel}>Absent</Text>
+                <Text style={styles.monthlyStatValue}>{absentCount}</Text>
+              </View>
+            </View>
+
+            <View style={styles.monthlyStat}>
+              <View style={[styles.monthlyStatIcon, { backgroundColor: COLORS.primaryLight }]}>
+                <MaterialIcons name="event" size={18} color={COLORS.primary} />
+              </View>
+              <View style={styles.monthlyStatContent}>
+                <Text style={styles.monthlyStatLabel}>Total Days</Text>
+                <Text style={styles.monthlyStatValue}>{totalDays}</Text>
+              </View>
+            </View>
+          </View> */}
+
+          <View style={styles.attendanceGridContainer}>
+            <View style={styles.attendanceGridHeader}>
+              <MaterialIcons name="calendar-view-month" size={18} color={COLORS.primary} />
+              <Text style={styles.attendanceGridTitle}>Daily Attendance</Text>
+            </View>
+            <View style={styles.attendanceGrid}>
+              {attendanceData.map(({ date, status }) => {
+                let bgColor = COLORS.border;
+                let icon = 'remove';
+                let iconColor = COLORS.textSecondary;
+                if (status === 'P') {
+                  bgColor = COLORS.success + '15';
+                  icon = 'check';
+                  iconColor = COLORS.success;
+                } else if (status === 'A') {
+                  bgColor = COLORS.error + '15';
+                  icon = 'close';
+                  iconColor = COLORS.error;
+                }
+
+                const dayLabel = String(date).split('-')[0];
+                return (
+                  <View key={String(date)} style={styles.attendanceGridItem}>
+                    <View style={[styles.attendanceDot, { backgroundColor: bgColor }]}>
+                      <MaterialIcons name={icon as any} size={12} color={iconColor} />
+                    </View>
+                    <Text style={styles.attendanceDate}>{dayLabel}</Text>
+                  </View>
+                );
+              })}
+            </View>
           </View>
-          
-          <ScrollView horizontal showsHorizontalScrollIndicator={true} style={styles.tableScroll}>
-            <View style={styles.table}>
-              <View style={[styles.tableRow, styles.tableHeader]}>
-                <Text style={[styles.tableCell, styles.headerCell, { width: 100 }]}>Present</Text>
-                <Text style={[styles.tableCell, styles.headerCell, { width: 100 }]}>Absent</Text>
-                {dayKeys.map((k) => (
-                  <Text
-                    key={`h-${k}`}
-                    style={[
-                      styles.tableCell,
-                      styles.headerCell,
-                      { width: 60, textAlign: 'center' }
-                    ]}
-                  >
-                    {String(k).split('-')[0]}
-                  </Text>
-                ))}
-              </View>
-              
-              {filteredMonthlyData.map((row, index) => (
-                <View key={`row-${index}`} style={[styles.tableRow, styles.dataRow]}> 
-                  <Text style={[styles.tableCell, { width: 100 }]}>{row.present ?? '—'}</Text>
-                  <Text style={[styles.tableCell, { width: 100 }]}>{row.absent ?? '—'}</Text>
-                  {dayKeys.map((k) => (
-                    <Text key={`${index}-${k}`} style={[styles.tableCell, { width: 60, textAlign: 'center' }]}>
-                      {row[k] ?? '—'}
-                    </Text>
-                  ))}
+        </View>
+      );
+    };
+
+    return (
+      <View style={styles.tabContent}>
+        {/* Filters */}
+        <View style={styles.filterSection}>
+          <View style={styles.filterRow}>
+            <View style={[styles.filterCard, { flex: 1 }]}>
+              <Text style={styles.filterLabel}>
+                <MaterialIcons name="calendar-month" size={14} color={COLORS.textSecondary} /> Month
+              </Text>
+              <TouchableOpacity
+                style={styles.filterInput}
+                onPress={() => {
+                  const [month, year] = selectedMonth.split(' ');
+                  setTempSelectedMonth(month);
+                  setTempSelectedYear(parseInt(year));
+                  setMonthPickerVisible(true);
+                }}
+                activeOpacity={0.8}
+              >
+                <Text style={{ color: COLORS.text }}>{selectedMonth}</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.iconButton, styles.refreshButton]}
+              onPress={() => {
+                const apiFormat = convertToAPIFormat(selectedMonth);
+                loadMonthly(apiFormat);
+              }}
+              disabled={monthlyLoading}
+            >
+              <MaterialIcons name="refresh" size={20} color={COLORS.primary} />
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.primaryButton, filteredMonthlyData.length === 0 && styles.disabledButton]}
+            onPress={handleExportMonthly}
+            disabled={filteredMonthlyData.length === 0}
+          >
+            <MaterialIcons name="file-download" size={18} color={COLORS.surface} />
+            <Text style={styles.primaryButtonText}>Export</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Month & Year Picker Modal */}
+        {monthPickerVisible && (
+          <Modal
+            transparent={true}
+            visible={monthPickerVisible}
+            onRequestClose={() => setMonthPickerVisible(false)}
+            animationType="fade"
+          >
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalContent}>
+                <Text style={styles.modalTitle}>Select Month & Year</Text>
+
+                {/* Year Selector */}
+                <View style={styles.pickerSection}>
+                  <Text style={styles.pickerLabel}>Year</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.yearScroll}>
+                    {generateYears().map((year) => (
+                      <TouchableOpacity
+                        key={year}
+                        style={[
+                          styles.yearOption,
+                          tempSelectedYear === year && styles.yearOptionSelected
+                        ]}
+                        onPress={() => setTempSelectedYear(year)}
+                      >
+                        <Text style={[
+                          styles.yearOptionText,
+                          tempSelectedYear === year && styles.yearOptionTextSelected
+                        ]}>
+                          {year}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
                 </View>
-              ))}
+
+                {/* Month Selector */}
+                <View style={styles.pickerSection}>
+                  <Text style={styles.pickerLabel}>Month</Text>
+                  <ScrollView style={styles.monthList}>
+                    {getMonths().map((month, index) => (
+                      <TouchableOpacity
+                        key={month}
+                        style={[
+                          styles.monthOption,
+                          tempSelectedMonth === month && styles.monthOptionSelected
+                        ]}
+                        onPress={() => setTempSelectedMonth(month)}
+                      >
+                        <Text style={[
+                          styles.monthOptionText,
+                          tempSelectedMonth === month && styles.monthOptionTextSelected
+                        ]}>
+                          {month}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+
+                {/* Action Buttons */}
+                <View style={styles.modalButtons}>
+                  <TouchableOpacity
+                    style={[styles.modalButton, styles.modalCancelButton]}
+                    onPress={() => setMonthPickerVisible(false)}
+                  >
+                    <Text style={styles.modalCancelButtonText}>Cancel</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.modalButton, styles.modalConfirmButton]}
+                    onPress={() => {
+                      const formattedMonth = `${tempSelectedMonth} ${tempSelectedYear}`;
+                      setSelectedMonth(formattedMonth);
+                      loadMonthly(formattedMonth);
+                      setMonthPickerVisible(false);
+                    }}
+                  >
+                    <Text style={styles.modalConfirmButtonText}>Confirm</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             </View>
-          </ScrollView>
-        </View>
-      )}
-    </View>
-  );
-};
+          </Modal>
+        )}
+
+        {monthlyLoading ? (
+          <View style={styles.centerContainer}>
+            <ActivityIndicator size="large" color={COLORS.primary} />
+            <Text style={styles.centerText}>Loading monthly data...</Text>
+          </View>
+        ) : monthlyError ? (
+          <View style={styles.centerContainer}>
+            <View style={styles.errorIcon}>
+              <MaterialIcons name="error-outline" size={48} color={COLORS.error} />
+            </View>
+            <Text style={styles.errorTitle}>Error Loading Data</Text>
+            <Text style={styles.errorMessage}>{monthlyError}</Text>
+          </View>
+        ) : filteredMonthlyData.length === 0 ? (
+          <View style={styles.centerContainer}>
+            <MaterialIcons name="calendar-today" size={64} color={COLORS.border} />
+            <Text style={styles.emptyTitle}>No Data Available</Text>
+            <Text style={styles.emptyMessage}>No monthly attendance records found</Text>
+          </View>
+        ) : (
+          <FlatList
+            data={filteredMonthlyData}
+            keyExtractor={(it, idx) => String(it.name ?? it.id ?? idx)}
+            renderItem={renderMonthlyItem}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+          />
+        )}
+      </View>
+    );
+  };
 
 
   // const renderPayrollTab = () => (
@@ -1202,10 +1351,10 @@ const getMonths = () => {
             onPress={() => setActiveTab(tab.key as any)}
             activeOpacity={0.7}
           >
-            <MaterialIcons 
-              name={tab.icon} 
-              size={20} 
-              color={activeTab === tab.key ? COLORS.primary : COLORS.textSecondary} 
+            <MaterialIcons
+              name={tab.icon}
+              size={20}
+              color={activeTab === tab.key ? COLORS.primary : COLORS.textSecondary}
             />
             <Text style={[
               styles.tabText,
@@ -1218,8 +1367,8 @@ const getMonths = () => {
       </View>
 
       {/* Tab Content */}
-      <ScrollView 
-        style={styles.content} 
+      <ScrollView
+        style={styles.content}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.contentContainer}
       >
@@ -1683,6 +1832,31 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  todayCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.04,
+        shadowRadius: 8,
+      },
+      android: {
+        elevation: 1,
+      },
+    }),
+  },
+  todayCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
   monthlyCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1856,6 +2030,47 @@ const styles = StyleSheet.create({
     width: 1,
     backgroundColor: COLORS.border,
   },
+  attendanceGridContainer: {
+    padding: 12,
+    backgroundColor: COLORS.background,
+    borderRadius: 10,
+    marginTop: 8,
+  },
+  attendanceGridHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  attendanceGridTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+  attendanceGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  attendanceGridItem: {
+    alignItems: 'center',
+    width: 36,
+  },
+  attendanceDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  attendanceDate: {
+    fontSize: 10,
+    color: COLORS.textSecondary,
+    fontWeight: '600',
+  },
   listContent: {
     paddingBottom: 16,
   },
@@ -1898,7 +2113,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-   modalOverlay: {
+  modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
@@ -2011,8 +2226,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  
+
 });
-  
+
 
 export default ReportsScreen;
