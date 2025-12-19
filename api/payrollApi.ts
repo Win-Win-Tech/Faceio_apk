@@ -10,5 +10,5 @@ export const generatePayroll = (month: string): Promise<any> =>
 export const getPayroll = (month: string): Promise<any> =>
   httpClient.get('/payroll/', { params: { month } });
 
-export const exportPayroll = (month: string): Promise<any> =>
-  httpClient.get('/payroll/export/', { params: { month } });
+export const exportPayroll = (month: string, config?: any): Promise<any> =>
+  httpClient.get('/payroll/export/', { params: { month }, ...config });

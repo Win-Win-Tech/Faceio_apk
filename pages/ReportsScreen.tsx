@@ -23,6 +23,7 @@ import {
 } from '../api/attendanceApi';
 import { getPayroll, generatePayroll, exportPayroll } from '../api/payrollApi';
 import { getEmployees } from '../api/employeeApi';
+import { triggerDownloadFromResponse } from '../utils/exportHelper';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Alert } from 'react-native';
@@ -440,66 +441,21 @@ export const ReportsScreen: React.FC = (): React.ReactElement => {
 
   const downloadAndOpen = async (fileUrl: string) => {
     try {
-      console.log('Downloading from URL:', fileUrl);
-      // Normalize URL: handle relative URLs and prefer https over http
-      let normalizedUrl = String(fileUrl || '');
-      // If backend returned a relative path like "/media/...", make absolute
-      if (normalizedUrl.startsWith('/')) {
-        const base = String(API_BASE_URL).replace(/\/api\/?$/i, '');
-        normalizedUrl = base + normalizedUrl;
-        console.log('Converted relative file URL to absolute:', normalizedUrl);
-      }
-      // If URL is http://, try to prefer https:// to avoid Android cleartext block
-      if (/^http:\/\//i.test(normalizedUrl)) {
-        const httpsUrl = normalizedUrl.replace(/^http:\/\//i, 'https://');
-        console.log('Rewriting http:// -> https:// for download URL:', httpsUrl);
-        normalizedUrl = httpsUrl;
-      }
-
-      const parts = normalizedUrl.split('/');
-      const last = parts[parts.length - 1] || `report_${Date.now()}.xlsx`;
-      const filename = last.split('?')[0];
-      const localUri = (FileSystem as any).documentDirectory + filename;
-
-      console.log('Local URI:', localUri);
-      console.log('Starting download from normalized URL:', normalizedUrl);
-      const downloadRes = await FileSystem.downloadAsync(normalizedUrl, localUri);
-      console.log('Download finished:', downloadRes);
-
-      // Validate downloaded file looks like an XLSX (ZIP) - XLSX files start with PK\x03\x04
-      try {
-        const base64 = await (FileSystem as any).readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.Base64 });
-        const isZipBase64 = typeof base64 === 'string' && base64.startsWith('UEsDB'); // 'PK\x03\x04' in base64
-        if (!isZipBase64) {
-          // read as text to see if it's an HTML error page
-          const maybeText = await (FileSystem as any).readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.UTF8 });
-          console.warn('Downloaded file does not look like XLSX. Sample text:', maybeText.slice(0, 500));
-          // showToast('Download completed but file format looks invalid (possibly HTML error page). Check server/auth.', 'error');
-          // keep file for inspection and open share dialog so developer can inspect file
-          const canShare2 = await Sharing.isAvailableAsync();
-          if (canShare2) {
-            await Sharing.shareAsync(localUri, { mimeType: 'text/plain' });
+      await triggerDownloadFromResponse(
+        { file_url: fileUrl },
+        'export.xlsx',
+        {
+          apiBaseUrl: API_BASE_URL,
+          onSuccess: (filename: string) => {
+            showToast(`Downloaded ${filename}`, 'success');
+          },
+          onError: (error: string) => {
+            showToast(`Download failed: ${error}`, 'error');
           }
-          return;
         }
-
-        showToast(`Downloaded ${filename}`, 'success');
-      } catch (vfErr) {
-        console.error('Failed to validate downloaded file', vfErr);
-        showToast(`Downloaded ${filename} (validation failed)`, 'info');
-      }
-
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
-        Alert.alert('Export downloaded', `Saved to ${downloadRes.uri}`, [
-          { text: 'Open', onPress: () => Sharing.shareAsync(downloadRes.uri) },
-          { text: 'OK', style: 'cancel' },
-        ]);
-      } else {
-        Alert.alert('Export downloaded', `Saved to ${downloadRes.uri}`);
-      }
+      );
     } catch (err: any) {
-      console.error('Download failed:', err.message, err);
+      console.error('Download error:', err);
       showToast(`Download failed: ${err.message || 'Unknown error'}`, 'error');
     }
   };
@@ -525,11 +481,26 @@ export const ReportsScreen: React.FC = (): React.ReactElement => {
 
   const handleExportToday = async (filterOverride?: 'today' | 'yesterday' | 'week' | 'custom') => {
     try {
-      console.log('Starting export today...');
       const filter = filterOverride ?? todayDateFilter;
+      
+      // Validate custom range
+      if (filter === 'custom') {
+        if (!todayCustomStart || !todayCustomEnd) {
+          showToast('Please pick both start and end dates before exporting', 'error');
+          return;
+        }
+        if (todayCustomStart > todayCustomEnd) {
+          showToast('Start date cannot be after end date', 'error');
+          return;
+        }
+      }
+
+      showToast('Exporting attendance data...', 'info');
+      
       const today = new Date();
       const fmt = (d: Date) => d.toISOString().slice(0, 10);
       const params: Record<string, string> = {};
+      
       if (filter === 'today') {
         params.start_date = fmt(today);
         params.end_date = fmt(today);
@@ -539,58 +510,51 @@ export const ReportsScreen: React.FC = (): React.ReactElement => {
         params.start_date = fmt(y);
         params.end_date = fmt(y);
       } else if (filter === 'week') {
-        // This week = previous 6 days + today (7 days total)
         const d = new Date(today);
         const sixDaysAgo = new Date(d);
         sixDaysAgo.setDate(d.getDate() - 6);
         params.start_date = fmt(sixDaysAgo);
         params.end_date = fmt(today);
       } else if (filter === 'custom') {
-        if (!todayCustomStart || !todayCustomEnd) {
-          showToast('Please pick both start and end dates before exporting', 'error');
-          return;
-        }
-        if (todayCustomStart > todayCustomEnd) {
-          showToast('Start date cannot be after end date', 'error');
-          return;
-        }
         params.start_date = todayCustomStart ? fmt(todayCustomStart) : '';
         params.end_date = todayCustomEnd ? fmt(todayCustomEnd) : '';
       }
 
-      console.log('[Reports] handleExportToday - params:', params);
       const res = await exportTodayAttendanceSummary(params);
-      console.log('Export response:', res);
-      const fileUrl = res?.data?.file_url || res?.file_url;
-      console.log('File URL:', fileUrl);
-      if (fileUrl) {
-        await downloadAndOpen(fileUrl);
-      } else {
-        console.error('No file URL in response:', res);
-        showToast('Export created but no download URL returned', 'error');
-      }
+      
+      await triggerDownloadFromResponse(res, 'attendance_today.xlsx', {
+        apiBaseUrl: API_BASE_URL,
+        onSuccess: (filename: string) => {
+          showToast(`Downloaded ${filename}`, 'success');
+        },
+        onError: (error: string) => {
+          showToast(`Download failed: ${error}`, 'error');
+        }
+      });
     } catch (error: any) {
-      console.error('Export today failed:', error.message, error.response?.data);
+      console.error('Export today failed:', error);
       showToast(`Export failed: ${error.message || 'Unknown error'}`, 'error');
     }
   };
 
   const handleExportMonthly = async () => {
     try {
-      const formattedMonth = convertToAPIFormat(selectedMonth); // Convert to YYYY-MM format
-      console.log('Starting monthly export for month:', formattedMonth);
+      const formattedMonth = convertToAPIFormat(selectedMonth);
+      showToast('Exporting monthly attendance...', 'info');
+      
       const res = await exportMonthlyAttendanceStatus({ month: formattedMonth });
-      console.log('Export response:', res);
-      const fileUrl = res?.data?.file_url || res?.file_url;
-      console.log('File URL:', fileUrl);
-      if (fileUrl) {
-        await downloadAndOpen(fileUrl);
-      } else {
-        console.error('No file URL in response:', res);
-        showToast('Export created but no download URL returned', 'error');
-      }
+      
+      await triggerDownloadFromResponse(res, 'attendance_monthly.xlsx', {
+        apiBaseUrl: API_BASE_URL,
+        onSuccess: (filename: string) => {
+          showToast(`Downloaded ${filename}`, 'success');
+        },
+        onError: (error: string) => {
+          showToast(`Download failed: ${error}`, 'error');
+        }
+      });
     } catch (error: any) {
-      console.error('Export monthly failed:', error.message, error.response?.data);
+      console.error('Export monthly failed:', error);
       showToast(`Export failed: ${error.message || 'Unknown error'}`, 'error');
     }
   };
@@ -598,16 +562,29 @@ export const ReportsScreen: React.FC = (): React.ReactElement => {
 
   const handleExportPayroll = async () => {
     try {
-      const res = await exportPayroll(payrollMonth);
-      const fileUrl = res?.data?.file_url || res?.file_url;
-      if (fileUrl) {
-        await downloadAndOpen(fileUrl);
-      } else {
-        showToast('Export created but no download URL returned', 'error');
+      if (!payrollMonth) {
+        showToast('Please select a month to export', 'error');
+        return;
       }
+      
+      showToast('Exporting payroll data...', 'info');
+      
+      console.log('[Reports] Payroll export params:', { month: payrollMonth });
+      const res = await exportPayroll(payrollMonth);
+      console.log('[Reports] Full payroll export response:', JSON.stringify(res, null, 2));
+      
+      await triggerDownloadFromResponse(res, 'payroll.xlsx', {
+        apiBaseUrl: API_BASE_URL,
+        onSuccess: (filename: string) => {
+          showToast(`Downloaded ${filename}`, 'success');
+        },
+        onError: (error: string) => {
+          showToast(`Download failed: ${error}`, 'error');
+        }
+      });
     } catch (error: any) {
-      console.error('Export payroll failed', error);
-      showToast('Failed to export payroll', 'error');
+      console.error('Export payroll failed:', error);
+      showToast(`Export failed: ${error.message || 'Unknown error'}`, 'error');
     }
   };
 
@@ -913,7 +890,7 @@ export const ReportsScreen: React.FC = (): React.ReactElement => {
       ) : (
         <FlatList
           data={todayData}
-          keyExtractor={(it, idx) => String(it.id ?? it.employee ?? idx)}
+          keyExtractor={(it, idx) => `today_${it.id}_${it.employee}_${idx}`}
           renderItem={renderTodayItem}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
@@ -1224,7 +1201,7 @@ export const ReportsScreen: React.FC = (): React.ReactElement => {
         ) : (
           <FlatList
             data={filteredMonthlyData}
-            keyExtractor={(it, idx) => String(it.name ?? it.id ?? idx)}
+            keyExtractor={(it, idx) => `monthly_${it.id}_${it.name}_${idx}`}
             renderItem={renderMonthlyItem}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}

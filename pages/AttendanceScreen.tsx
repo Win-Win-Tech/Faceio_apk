@@ -11,9 +11,10 @@ import {
   Image,
 } from 'react-native';
 import { CameraView, Camera } from 'expo-camera';
+import * as Location from 'expo-location';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import useAuth from '../hooks/useAuth';
-import { markAttendance, getTodayAttendanceSummary } from '../api/attendanceApi';
+import { markAttendance, getTodayAttendanceSummary, LocationData } from '../api/attendanceApi';
 
 interface ToastMessage {
   id: string;
@@ -100,11 +101,63 @@ export const AttendanceScreen: React.FC = (): React.ReactElement => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  const getLocationData = async (): Promise<LocationData | null> => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      
+      if (status !== 'granted') {
+        console.warn('Location permission denied');
+        return null;
+      }
+
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+
+      const { latitude, longitude } = location.coords;
+
+      // Try to get the address from coordinates
+      let locationName = undefined;
+      try {
+        const addresses = await Location.reverseGeocodeAsync({
+          latitude,
+          longitude,
+        });
+
+        if (addresses && addresses.length > 0) {
+          const address = addresses[0];
+          // Construct readable address
+          const parts = [];
+          if (address.name) parts.push(address.name);
+          if (address.street) parts.push(address.street);
+          if (address.city) parts.push(address.city);
+          if (address.region) parts.push(address.region);
+          locationName = parts.join(', ');
+        }
+      } catch (geocodeError) {
+        console.log('Geocoding error (non-critical):', geocodeError);
+      }
+
+      return {
+        latitude,
+        longitude,
+        location: locationName,
+      };
+    } catch (error: any) {
+      console.error('Error getting location:', error);
+      showToast('Unable to fetch location', 'info');
+      return null;
+    }
+  };
+
   const handleCapture = async () => {
     if (isProcessing || !cameraRef.current) return;
 
     setIsProcessing(true);
     try {
+      // Fetch location first
+      const locationData = await getLocationData();
+
       const photo = await cameraRef.current.takePictureAsync({
         quality: 0.8,
         base64: true,
@@ -123,7 +176,7 @@ export const AttendanceScreen: React.FC = (): React.ReactElement => {
         name: 'attendance.jpg',
       } as any);
 
-      const res = await markAttendance(formData);
+      const res = await markAttendance(formData, locationData || undefined);
       const payload = res?.data || {};
 
       // Try to locate attendance info in response
