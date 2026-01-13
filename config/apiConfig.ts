@@ -1,5 +1,5 @@
 
-const DEFAULT_DEV_URL = 'http://127.0.0.1:8000/api';
+const DEFAULT_DEV_URL = 'http://localhost:8000/api';
 const DEFAULT_PROD_URL = 'https://apigatekeeper.cloudgentechnologies.com/api';
 
 export const API_BASE_URL = (

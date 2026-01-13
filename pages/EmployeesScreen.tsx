@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -11,15 +11,20 @@ import {
   TextInput,
   Modal,
   Platform,
+  ScrollView,
+  Image,
+  ToastAndroid,
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { getEmployees, registerEmployee, updateEmployee, deleteEmployee } from '../api/employeeApi';
+import { getEmployees, registerEmployee, updateEmployee, deleteEmployee, getEmployeeById, getShifts, getSites, getAssignments, createAssignment, updateAssignment, assignUserSites, getUserSites } from '../api/employeeApi';
 import { getLocations } from '../api/locationApi';
-import { Image } from 'react-native';
+import { getPayslipConfigs } from '../api/payslipApi';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { AssignmentModal } from '../components/AssignmentModal';
 
 import useAuth from '../hooks/useAuth';
 import { getAuthData } from '../utils/session';
@@ -50,14 +55,65 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
     location_id: '',
     faceImage: null,
     profilePhoto: null,
+    // Payslip fields
+    gross_salary: '',
+    payslip_field_config_id: '',
+    // Employee details
+    employee_code: '',
+    department: '',
+    designation: '',
+    experience_years: '',
+    joining_date: '',
+    // Banking details
+    bank_account_number: '',
+    ifsc_code: '',
+    bank_name: '',
+    // Identification
+    pan_number: '',
+    aadhaar_number: '',
+    uan_number: '',
+    esi_number: '',
+    // Contact
+    email: '',
+    phone: '',
+    address: '',
   });
+  const [payslipConfigs, setPayslipConfigs] = useState<any[]>([]);
+  const [showJoinDatePicker, setShowJoinDatePicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const cameraRef = useRef<any | null>(null);
   const [showCamera, setShowCamera] = useState(false);
   const [facePreview, setFacePreview] = useState<string | null>(null);
   const [profilePreview, setProfilePreview] = useState<string | null>(null);
+  const [originalFacePreview, setOriginalFacePreview] = useState<string | null>(null);
+  const [originalProfilePreview, setOriginalProfilePreview] = useState<string | null>(null);
+  
+  // Assignment related state
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [selectedEmployeeForAssign, setSelectedEmployeeForAssign] = useState<Employee | null>(null);
+  const [shifts, setShifts] = useState<any[]>([]);
+  const [sites, setSites] = useState<any[]>([]);
+  const [assignmentForm, setAssignmentForm] = useState({
+    shift_id: '',
+    site_ids: [] as (number | string)[],
+    assignment_from_date: new Date().toISOString().split('T')[0],
+    assignment_to_date: new Date().toISOString().split('T')[0],
+  });
+  const [existingAssignmentId, setExistingAssignmentId] = useState<number | string | null>(null);
+  const [assignmentLoading, setAssignmentLoading] = useState(false);
+  const [showFromDatePicker, setShowFromDatePicker] = useState(false);
+  const [showToDatePicker, setShowToDatePicker] = useState(false);
 
   const { locationId } = useAuth();
+
+  // Helper function to show toast notifications
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(message, ToastAndroid.LONG);
+    } else {
+      Alert.alert(type === 'success' ? '✓ Success' : '✗ Error', message);
+    }
+  };
 
   // Debug: log stored auth on mount
   useEffect(() => {
@@ -74,7 +130,19 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
   useEffect(() => {
     loadEmployees();
     loadLocations();
+    loadPayslipConfigs();
   }, []);
+
+  const loadPayslipConfigs = async () => {
+    try {
+      const res = await getPayslipConfigs();
+      if (Array.isArray(res?.data)) {
+        setPayslipConfigs(res.data);
+      }
+    } catch (err) {
+      console.warn('Failed to load payslip configs:', err);
+    }
+  };
 
   const loadLocations = async () => {
     try {
@@ -119,25 +187,113 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
   };
 
   const openCreateModal = () => {
-    setForm({ id: null, name: '', location_id: '', faceImage: null, profilePhoto: null });
+    const userLocId = locationId ? String(locationId) : '';
+    setForm({
+      id: null,
+      name: '',
+      location_id: userLocId,
+      faceImage: null,
+      profilePhoto: null,
+      gross_salary: '',
+      payslip_field_config_id: '',
+      employee_code: '',
+      department: '',
+      designation: '',
+      experience_years: '',
+      joining_date: '',
+      bank_account_number: '',
+      ifsc_code: '',
+      bank_name: '',
+      pan_number: '',
+      aadhaar_number: '',
+      uan_number: '',
+      esi_number: '',
+      email: '',
+      phone: '',
+      address: '',
+    });
     setFacePreview(null);
     setProfilePreview(null);
+    setOriginalFacePreview(null);
+    setOriginalProfilePreview(null);
     setModalMode('create');
     setShowModal(true);
   };
 
-  const openEditModal = (employee: Employee) => {
+  const openEditModal = async (employee: Employee) => {
     setForm({
       id: employee.id,
       name: employee.name || '',
-      location_id: employee.location_id || '',
+      location_id: employee.location_id ? String(employee.location_id) : '',
       faceImage: null,
       profilePhoto: null,
+      gross_salary: '',
+      payslip_field_config_id: '',
+      employee_code: '',
+      department: '',
+      designation: '',
+      experience_years: '',
+      joining_date: '',
+      bank_account_number: '',
+      ifsc_code: '',
+      bank_name: '',
+      pan_number: '',
+      aadhaar_number: '',
+      uan_number: '',
+      esi_number: '',
+      email: '',
+      phone: '',
+      address: '',
     });
-    setFacePreview(employee.photo_data || null);
-    setProfilePreview(employee.photo_data || null);
+    setFacePreview(null);
+    setProfilePreview(null);
+    setOriginalFacePreview(null);
+    setOriginalProfilePreview(null);
     setModalMode('edit');
     setShowModal(true);
+
+    // Load full employee details
+    try {
+      const res = await getEmployeeById(employee.id as any);
+      const detail = res.data || {};
+      const existingPhoto = detail.photo_data || null;
+      
+      setForm({
+        id: detail.id,
+        name: detail.name || '',
+        location_id: detail.location_id ? String(detail.location_id) : '',
+        faceImage: null,
+        profilePhoto: null,
+        gross_salary: detail.gross_salary || '',
+        payslip_field_config_id: detail.payslip_field_config_id || '',
+        employee_code: detail.employee_code || '',
+        department: detail.department || '',
+        designation: detail.designation || '',
+        experience_years: detail.experience_years || '',
+        joining_date: detail.joining_date || '',
+        bank_account_number: detail.bank_account_number || '',
+        ifsc_code: detail.ifsc_code || '',
+        bank_name: detail.bank_name || '',
+        pan_number: detail.pan_number || '',
+        aadhaar_number: detail.aadhaar_number || '',
+        uan_number: detail.uan_number || '',
+        esi_number: detail.esi_number || '',
+        email: detail.email || '',
+        phone: detail.phone || '',
+        address: detail.address || '',
+      });
+      
+      // Set both current and original photo previews for editing
+      if (existingPhoto) {
+        setFacePreview(existingPhoto);
+        setOriginalFacePreview(existingPhoto);
+        setProfilePreview(existingPhoto);
+        setOriginalProfilePreview(existingPhoto);
+      }
+    } catch (error: any) {
+      console.error('Failed to load employee details:', error);
+      Alert.alert('Error', 'Failed to load employee details');
+    }
   };
 
   const handleStartCamera = async () => {
@@ -240,7 +396,8 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
     try {
       const formData = new FormData();
       formData.append('name', form.name.trim());
-      formData.append('location_id', String(form.location_id));
+      const locId = form.location_id || (locationId ? String(locationId) : '');
+      formData.append('location_id', locId);
 
       let faceImageAdded = false;
       if (form.faceImage && form.faceImage.uri) {
@@ -269,14 +426,41 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
         }
       }
 
-      console.log('Employee form submission - name:', form.name.trim(), 'location:', String(form.location_id), 'faceImageAdded:', faceImageAdded);
+      // Payslip fields
+      if (form.gross_salary) formData.append('gross_salary', form.gross_salary);
+      if (form.payslip_field_config_id) formData.append('payslip_field_config_id', form.payslip_field_config_id);
+      
+      // Employee details
+      if (form.employee_code) formData.append('employee_code', form.employee_code);
+      if (form.department) formData.append('department', form.department);
+      if (form.designation) formData.append('designation', form.designation);
+      if (form.experience_years) formData.append('experience_years', form.experience_years);
+      if (form.joining_date) formData.append('joining_date', form.joining_date);
+      
+      // Banking details
+      if (form.bank_account_number) formData.append('bank_account_number', form.bank_account_number);
+      if (form.ifsc_code) formData.append('ifsc_code', form.ifsc_code);
+      if (form.bank_name) formData.append('bank_name', form.bank_name);
+      
+      // Identification
+      if (form.pan_number) formData.append('pan_number', form.pan_number);
+      if (form.aadhaar_number) formData.append('aadhaar_number', form.aadhaar_number);
+      if (form.uan_number) formData.append('uan_number', form.uan_number);
+      if (form.esi_number) formData.append('esi_number', form.esi_number);
+      
+      // Contact
+      if (form.email) formData.append('email', form.email);
+      if (form.phone) formData.append('phone', form.phone);
+      if (form.address) formData.append('address', form.address);
+
+      console.log('Employee form submission - name:', form.name.trim(), 'location:', locId, 'faceImageAdded:', faceImageAdded);
 
       if (modalMode === 'create') {
         await registerEmployee(formData);
-        Alert.alert('Success', 'Employee registered successfully!');
+        showToast('Employee has been registered successfully.');
       } else {
         await updateEmployee(form.id, formData);
-        Alert.alert('Success', 'Employee updated successfully!');
+        showToast('Employee has been updated successfully.');
       }
       setShowModal(false);
       loadEmployees();
@@ -306,6 +490,138 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
     }
   };
 
+  const openAssignModal = async (employee: Employee) => {
+    setSelectedEmployeeForAssign(employee);
+    setAssignmentForm({
+      shift_id: '',
+      site_ids: [],
+      assignment_from_date: new Date().toISOString().split('T')[0],
+      assignment_to_date: new Date().toISOString().split('T')[0],
+    });
+    setExistingAssignmentId(null);
+    setShowAssignModal(true);
+
+    // Load shifts and sites
+    try {
+      const [shiftsRes, sitesRes] = await Promise.all([
+        getShifts(employee.location_id),
+        getSites(employee.location_id),
+      ]);
+      setShifts(Array.isArray(shiftsRes.data) ? shiftsRes.data : []);
+      setSites(Array.isArray(sitesRes.data) ? sitesRes.data : []);
+    } catch (error) {
+      console.error('Failed to load shifts and sites:', error);
+    }
+
+    // Load existing assignments if available
+    try {
+      const assignmentsRes = await getAssignments({ user_id: employee.id });
+      if (Array.isArray(assignmentsRes.data) && assignmentsRes.data.length > 0) {
+        const assignment = assignmentsRes.data[0];
+        setExistingAssignmentId(assignment.id);
+
+        // Extract shift_id - handle multiple formats from backend
+        let shiftId = '';
+        if (assignment.shift) {
+          shiftId = assignment.shift.id || assignment.shift;
+        } else if (assignment.shift_id) {
+          shiftId = assignment.shift_id;
+        }
+        shiftId = shiftId ? String(shiftId) : '';
+
+        setAssignmentForm({
+          shift_id: shiftId,
+          site_ids: assignment.site_ids || [],
+          assignment_from_date: assignment.assignment_from_date || new Date().toISOString().split('T')[0],
+          assignment_to_date: assignment.assignment_to_date || new Date().toISOString().split('T')[0],
+        });
+      }
+
+      // Also load user sites to ensure we have the correct site assignments
+      try {
+        const userSitesRes = await getUserSites(employee.id as any);
+        if (Array.isArray(userSitesRes.data) && userSitesRes.data.length > 0) {
+          const siteIds = userSitesRes.data.map((us: any) => us.site || us.site_id).filter(Boolean);
+          setAssignmentForm((prev) => ({
+            ...prev,
+            site_ids: siteIds,
+          }));
+        }
+      } catch (error) {
+        console.error('Failed to load user sites:', error);
+      }
+    } catch (error) {
+      console.error('Failed to load assignments:', error);
+    }
+  };
+
+  const handleAssignmentSubmit = async () => {
+    if (!selectedEmployeeForAssign) return;
+
+    setAssignmentLoading(true);
+    try {
+      const assignmentPayload = {
+        user: selectedEmployeeForAssign.id,
+        location: selectedEmployeeForAssign.location_id,
+        shift: assignmentForm.shift_id || null,
+        assignment_from_date: assignmentForm.shift_id ? (assignmentForm.assignment_from_date || null) : null,
+        assignment_to_date: assignmentForm.shift_id ? (assignmentForm.assignment_to_date || null) : null,
+      };
+
+      // Update or create assignment based on whether it exists
+      if (existingAssignmentId) {
+        await updateAssignment(existingAssignmentId, assignmentPayload);
+      } else {
+        await createAssignment(assignmentPayload);
+      }
+
+      // Always call assignUserSites to update site assignments
+      await assignUserSites(selectedEmployeeForAssign.id as any, {
+        site_ids: assignmentForm.site_ids,
+      });
+
+      const dateRange = assignmentForm.shift_id
+        ? `from ${assignmentForm.assignment_from_date} to ${assignmentForm.assignment_to_date}`
+        : 'with no shift';
+
+      Alert.alert('Success', `Shift assigned ${dateRange}.`);
+      setShowAssignModal(false);
+      setSelectedEmployeeForAssign(null);
+      setExistingAssignmentId(null);
+    } catch (error: any) {
+      const detail = error.response?.data?.detail || error.response?.data?.error || 'Unable to save assignment.';
+      Alert.alert('Error', detail);
+    } finally {
+      setAssignmentLoading(false);
+    }
+  };
+
+  const filteredSitesForAssignment = useMemo(() => {
+    if (!selectedEmployeeForAssign) return [];
+    return sites.filter((site: any) => String(site.location) === String(selectedEmployeeForAssign.location_id));
+  }, [sites, selectedEmployeeForAssign]);
+
+  const availableAssignmentShifts = useMemo(() => {
+    // If no sites selected, show all shifts
+    if (assignmentForm.site_ids.length === 0) {
+      return shifts;
+    }
+
+    // Show only shifts assigned to the selected sites
+    const selectedSiteIds = new Set(assignmentForm.site_ids);
+    const shiftIds = new Set<number | string>();
+    sites.forEach((site: any) => {
+      if (selectedSiteIds.has(site.id)) {
+        if (Array.isArray(site.shifts) && site.shifts.length > 0) {
+          site.shifts.forEach((s: any) => shiftIds.add(s.id));
+        } else if (Array.isArray(site.shift_ids) && site.shift_ids.length > 0) {
+          site.shift_ids.forEach((id: any) => shiftIds.add(id));
+        }
+      }
+    });
+    return shifts.filter((s: any) => shiftIds.has(s.id));
+  }, [assignmentForm.site_ids, shifts, sites]);
+
   const handleDelete = async (employee: Employee) => {
     Alert.alert('Delete Employee', `Delete "${employee.name}"?`, [
       { text: 'Cancel', style: 'cancel' },
@@ -315,9 +631,10 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
         onPress: async () => {
           try {
             await deleteEmployee(employee.id as any);
+            showToast('Employee has been deleted successfully.');
             loadEmployees();
           } catch (err) {
-            Alert.alert('Error', 'Unable to delete employee');
+            showToast('Unable to delete employee.', 'error');
           }
         },
       },
@@ -345,6 +662,12 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
           onPress={() => openEditModal(item)}
         >
           <MaterialIcons name="edit" size={18} color="#1976d2" />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.actionButton}
+          onPress={() => openAssignModal(item)}
+        >
+          <MaterialIcons name="assignment" size={18} color="#388e3c" />
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.actionButton, styles.deleteButton]}
@@ -448,55 +771,327 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
               </TouchableOpacity>
             </View>
 
-            <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Employee Name *</Text>
-              <TextInput
-                style={styles.formInput}
-                placeholder="Enter full name"
-                value={form.name}
-                onChangeText={(t) => setForm((p: any) => ({ ...p, name: t }))}
-              />
-            </View>
-
-            <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>Location *</Text>
-              <View style={styles.pickerContainer}>
-                <Picker
-                  selectedValue={String(form.location_id || '')}
-                  onValueChange={(value) =>
-                    setForm((p: any) => ({ ...p, location_id: value }))
-                  }
-                  style={styles.picker}
-                >
-                  <Picker.Item label="Select location" value="" />
-                  {locations.map((loc) => (
-                    <Picker.Item
-                      key={loc.id}
-                      label={loc.name || `Location ${loc.id}`}
-                      value={String(loc.id)}
-                    />
-                  ))}
-                </Picker>
+            <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+              {/* Basic Information Section */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Basic Information</Text>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Employee Name *</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Enter full name"
+                    value={form.name}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, name: t }))}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Location *</Text>
+                  <View style={styles.pickerContainer}>
+                    <Picker
+                      selectedValue={String(form.location_id || '')}
+                      onValueChange={(value) =>
+                        setForm((p: any) => ({ ...p, location_id: value }))
+                      }
+                      style={styles.picker}
+                    >
+                      <Picker.Item label="Select location" value="" />
+                      {locations.map((loc) => (
+                        <Picker.Item
+                          key={loc.id}
+                          label={loc.name || `Location ${loc.id}`}
+                          value={String(loc.id)}
+                        />
+                      ))}
+                    </Picker>
+                  </View>
+                </View>
               </View>
-            </View>
 
-            <View style={styles.imageSection}>
-              <TouchableOpacity style={styles.imageButton} onPress={handleStartCamera}>
-                <MaterialIcons name="photo-camera" size={24} color="#1976d2" />
-                <Text style={styles.imageButtonText}>Capture Face</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.imageButton} onPress={pickProfilePhoto}>
-                <MaterialIcons name="photo-library" size={24} color="#1976d2" />
-                <Text style={styles.imageButtonText}>Pick Photo</Text>
-              </TouchableOpacity>
-            </View>
+              {/* Photography Section */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Photography</Text>
+                
+                {/* Face Photo */}
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Face Photo {modalMode === 'create' && '*'}</Text>
+                  <View style={styles.photoPreviewBox}>
+                    {facePreview ? (
+                      <Image source={{ uri: facePreview }} style={styles.photoImage} />
+                    ) : (
+                      <View style={styles.photoPlaceholder}>
+                        <MaterialIcons name="photo-camera" size={48} color="#ccc" />
+                        <Text style={styles.photoPlaceholderText}>No face photo</Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={styles.imageSection}>
+                    <TouchableOpacity style={styles.imageButton} onPress={handleStartCamera}>
+                      <MaterialIcons name="photo-camera" size={20} color="#1976d2" />
+                      <Text style={styles.imageButtonText}>{facePreview ? 'Retake' : 'Capture'}</Text>
+                    </TouchableOpacity>
+                    {modalMode === 'edit' && originalFacePreview && facePreview !== originalFacePreview && (
+                      <TouchableOpacity 
+                        style={[styles.imageButton, styles.imageButtonSecondary]} 
+                        onPress={() => {
+                          setFacePreview(originalFacePreview);
+                          setForm((p: any) => ({ ...p, faceImage: null }));
+                        }}
+                      >
+                        <MaterialIcons name="undo" size={20} color="#666" />
+                        <Text style={styles.imageButtonTextSecondary}>Use Original</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
 
-            {(facePreview || profilePreview) && (
-              <View style={styles.previewSection}>
-                {facePreview && <Text style={styles.previewText}>✓ Face image selected</Text>}
-                {profilePreview && <Text style={styles.previewText}>✓ Profile photo selected</Text>}
+                {/* Profile Photo */}
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Profile Photo</Text>
+                  <View style={styles.photoPreviewBox}>
+                    {profilePreview ? (
+                      <Image source={{ uri: profilePreview }} style={styles.photoImage} />
+                    ) : (
+                      <View style={styles.photoPlaceholder}>
+                        <MaterialIcons name="photo-library" size={48} color="#ccc" />
+                        <Text style={styles.photoPlaceholderText}>No profile photo</Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={styles.imageSection}>
+                    <TouchableOpacity style={styles.imageButton} onPress={pickProfilePhoto}>
+                      <MaterialIcons name="photo-library" size={20} color="#1976d2" />
+                      <Text style={styles.imageButtonText}>{profilePreview ? 'Change' : 'Pick'}</Text>
+                    </TouchableOpacity>
+                    {modalMode === 'edit' && originalProfilePreview && profilePreview !== originalProfilePreview && (
+                      <TouchableOpacity 
+                        style={[styles.imageButton, styles.imageButtonSecondary]} 
+                        onPress={() => {
+                          setProfilePreview(originalProfilePreview);
+                          setForm((p: any) => ({ ...p, profilePhoto: null }));
+                        }}
+                      >
+                        <MaterialIcons name="undo" size={20} color="#666" />
+                        <Text style={styles.imageButtonTextSecondary}>Use Original</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
               </View>
-            )}
+
+              {/* Payroll Information Section */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Payroll Information</Text>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Gross Salary</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Gross salary amount"
+                    value={form.gross_salary}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, gross_salary: t }))}
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Payslip Config</Text>
+                  <View style={styles.pickerContainer}>
+                    <Picker
+                      selectedValue={String(form.payslip_field_config_id || '')}
+                      onValueChange={(value) =>
+                        setForm((p: any) => ({ ...p, payslip_field_config_id: value }))
+                      }
+                      style={styles.picker}
+                    >
+                      <Picker.Item label="-- Select Payslip Config --" value="" />
+                      {payslipConfigs.map((config) => (
+                        <Picker.Item
+                          key={config.id}
+                          label={config.config_name || `Config ${config.id}`}
+                          value={String(config.id)}
+                        />
+                      ))}
+                    </Picker>
+                  </View>
+                </View>
+              </View>
+
+              {/* Employee Details Section */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Employee Details</Text>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Employee Code</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Employee code"
+                    value={form.employee_code}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, employee_code: t }))}
+                    maxLength={50}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Department</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Department"
+                    value={form.department}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, department: t }))}
+                    maxLength={100}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Designation</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Designation/Job Title"
+                    value={form.designation}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, designation: t }))}
+                    maxLength={100}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Experience (Years)</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Years of experience"
+                    value={form.experience_years}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, experience_years: t }))}
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Joining Date</Text>
+                  <TouchableOpacity
+                    style={styles.dateButton}
+                    onPress={() => setShowJoinDatePicker(true)}
+                  >
+                    <Text style={styles.dateButtonText}>
+                      {form.joining_date || 'Select joining date'}
+                    </Text>
+                    <MaterialIcons name="calendar-today" size={20} color="#666" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Banking Details Section */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Banking Details</Text>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Bank Account Number</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Account number"
+                    value={form.bank_account_number}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, bank_account_number: t }))}
+                    maxLength={20}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>IFSC Code</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="IFSC code"
+                    value={form.ifsc_code}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, ifsc_code: t.toUpperCase() }))}
+                    maxLength={11}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Bank Name</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Bank name"
+                    value={form.bank_name}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, bank_name: t }))}
+                    maxLength={100}
+                  />
+                </View>
+              </View>
+
+              {/* Government Identification Section */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Government Identification</Text>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>PAN Number</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="PAN number"
+                    value={form.pan_number}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, pan_number: t.toUpperCase() }))}
+                    maxLength={10}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Aadhaar Number</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Aadhaar number"
+                    value={form.aadhaar_number}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, aadhaar_number: t }))}
+                    keyboardType="numeric"
+                    maxLength={12}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>UAN Number (PF)</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="UAN number"
+                    value={form.uan_number}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, uan_number: t }))}
+                    keyboardType="numeric"
+                    maxLength={12}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>ESI Number</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="ESI number"
+                    value={form.esi_number}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, esi_number: t }))}
+                    maxLength={17}
+                  />
+                </View>
+              </View>
+
+              {/* Contact Information Section */}
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Contact Information</Text>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Email Address</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Email address"
+                    value={form.email}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, email: t }))}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Phone Number</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Phone number"
+                    value={form.phone}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, phone: t }))}
+                    keyboardType="phone-pad"
+                    maxLength={15}
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>Address</Text>
+                  <TextInput
+                    style={[styles.formInput, styles.textArea]}
+                    placeholder="Full address"
+                    value={form.address}
+                    onChangeText={(t) => setForm((p: any) => ({ ...p, address: t }))}
+                    multiline
+                    numberOfLines={3}
+                    textAlignVertical="top"
+                  />
+                </View>
+              </View>
+            </ScrollView>
 
             <View style={styles.modalActions}>
               <TouchableOpacity
@@ -545,6 +1140,41 @@ export const EmployeesScreen: React.FC = (): React.ReactElement => {
           </View>
         </SafeAreaView>
       </Modal>
+
+      {/* Date Picker Modal */}
+      {showJoinDatePicker && (
+        <DateTimePicker
+          value={form.joining_date ? new Date(form.joining_date) : new Date()}
+          mode="date"
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          onChange={(event, selectedDate) => {
+            setShowJoinDatePicker(Platform.OS === 'ios');
+            if (selectedDate) {
+              const isoDate = selectedDate.toISOString().split('T')[0];
+              setForm((p: any) => ({ ...p, joining_date: isoDate }));
+            }
+          }}
+        />
+      )}
+
+      {/* Assignment Modal */}
+      {showAssignModal && selectedEmployeeForAssign && (
+        <AssignmentModal
+          isOpen={showAssignModal}
+          onClose={() => {
+            setShowAssignModal(false);
+            setSelectedEmployeeForAssign(null);
+            setExistingAssignmentId(null);
+          }}
+          title={`${existingAssignmentId ? 'Update' : 'Assign'} Shift & Sites - ${selectedEmployeeForAssign.name}`}
+          formData={assignmentForm}
+          onFormChange={setAssignmentForm}
+          availableShifts={availableAssignmentShifts}
+          availableSites={filteredSitesForAssignment}
+          isSubmitting={assignmentLoading}
+          onSubmit={handleAssignmentSubmit}
+        />
+      )}
     </SafeAreaView>
   );
 };
@@ -748,6 +1378,39 @@ const styles = StyleSheet.create({
     padding: 24,
     maxHeight: '90%',
   },
+  scrollView: {
+    maxHeight: '70%',
+  },
+  section: {
+    marginBottom: 24,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 16,
+  },
+  textArea: {
+    height: 80,
+    paddingTop: 14,
+  },
+  dateButton: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#e8e8e8',
+  },
+  dateButtonText: {
+    fontSize: 15,
+    color: '#1a1a1a',
+  },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -791,10 +1454,43 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     gap: 8,
   },
+  imageButtonSecondary: {
+    backgroundColor: '#f5f5f5',
+  },
   imageButtonText: {
     fontSize: 14,
     color: '#1976d2',
     fontWeight: '600',
+  },
+  imageButtonTextSecondary: {
+    fontSize: 14,
+    color: '#666',
+    fontWeight: '600',
+  },
+  photoPreviewBox: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e8e8e8',
+    overflow: 'hidden',
+    height: 200,
+    marginBottom: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  photoPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoPlaceholderText: {
+    fontSize: 14,
+    color: '#999',
+    marginTop: 12,
   },
   previewSection: {
     backgroundColor: '#e8f5e9',

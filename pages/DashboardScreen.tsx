@@ -29,16 +29,16 @@ interface QuickActionCard {
 }
 
 const allQuickActions: QuickActionCard[] = [
-  {
-    id: 'attendance',
-    title: 'Mark Attendance',
-    subtitle: 'Scan your face',
-    icon: 'photo-camera',
-    iconColor: '#1976d2',
-    bgColor: '#e3f2fd',
-    route: 'AttendanceTab',
-    roles: ['superadmin', 'admin'],
-  },
+  // {
+  //   id: 'attendance',
+  //   title: 'Mark Attendance',
+  //   subtitle: 'Scan your face',
+  //   icon: 'photo-camera',
+  //   iconColor: '#1976d2',
+  //   bgColor: '#e3f2fd',
+  //   route: 'AttendanceTab',
+  //   roles: ['superadmin', 'admin'],
+  // },
   {
     id: 'employees',
     title: 'Employees',

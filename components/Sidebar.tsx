@@ -38,7 +38,6 @@ const allMenuItems: MenuCategory[] = [
     category: 'Main',
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', screen: 'DashboardTab', roles: ['superadmin', 'admin'] },
-      { id: 'attendance', label: 'Attendance', icon: 'photo-camera', screen: 'AttendanceTab', roles: ['superadmin', 'admin'] },
     ],
   },
   {
@@ -46,6 +45,8 @@ const allMenuItems: MenuCategory[] = [
     items: [
       { id: 'employees', label: 'Employees', icon: 'people', screen: 'EmployeesTab', roles: ['superadmin', 'admin'] },
       { id: 'users', label: 'Users', icon: 'person-add', screen: 'UsersTab', roles: ['superadmin'] },
+      { id: 'organisation', label: 'Organisation', icon: 'business', screen: 'OrganisationTab', roles: ['superadmin'] },
+      { id: 'payslip', label: 'Payslip', icon: 'receipt', screen: 'PayslipTab', roles: ['superadmin'] },
     ],
   },
   {
@@ -57,7 +58,6 @@ const allMenuItems: MenuCategory[] = [
   {
     category: 'Settings',
     items: [
-      { id: 'organisation', label: 'Organisation', icon: 'business', screen: 'OrganisationTab', roles: ['superadmin'] },
       { id: 'about', label: 'About', icon: 'info', screen: 'AboutTab', roles: ['superadmin', 'admin'] },
     ],
   },

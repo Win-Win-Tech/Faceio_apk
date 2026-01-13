@@ -26,3 +26,6 @@ export const deleteSite = (id: number | string): Promise<any> =>
 export const getSiteDetail = (id: number | string): Promise<any> =>
   httpClient.get(`/sites/${id}/`);
 
+export const assignShiftsToSite = (siteId: number | string, payload: any): Promise<any> =>
+  httpClient.post(`/sites/${siteId}/bulk-shifts/`, payload);
+

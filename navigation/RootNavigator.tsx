@@ -21,6 +21,7 @@ import { UsersScreen } from '../pages/UsersScreen';
 import { OrganisationScreen } from '../pages/OrganisationScreen';
 import { AboutScreen } from '../pages/AboutScreen';
 import { ReportsScreen } from '../pages/ReportsScreen';
+import { PayslipScreen } from '../pages/PayslipScreen';
 import { setScreenNavigationCallback } from '../utils/screenNavigationService';
 
 const Stack = createNativeStackNavigator();
@@ -276,6 +277,16 @@ const ReportsStack = React.memo((): React.ReactElement => (
   </Stack.Navigator>
 ));
 
+const PayslipStack = React.memo((): React.ReactElement => (
+  <Stack.Navigator screenOptions={commonHeaderOptions}>
+    <Stack.Screen
+      name="PayslipHome"
+      component={PayslipScreen}
+      options={{ title: 'Payslip' }}
+    />
+  </Stack.Navigator>
+));
+
 interface AppDrawerProps {
   initialScreen?: string;
 }
@@ -344,6 +355,7 @@ const AppDrawer: React.FC<AppDrawerProps> = ({
       UsersTab: <UsersStack />,
       ReportsTab: <ReportsStack />,
       OrganisationTab: <OrganisationStack />,
+      PayslipTab: <PayslipStack />,
       AboutTab: <AboutStack />,
     }),
     []

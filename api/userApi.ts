@@ -18,3 +18,6 @@ export const updateUser = (id: number | string, payload: any): Promise<any> =>
 
 export const deleteUser = (id: number | string): Promise<any> =>
   httpClient.delete(`/users/${id}/`);
+
+export const getTimezones = (): Promise<any> =>
+  httpClient.get('/timezones/');

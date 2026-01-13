@@ -11,11 +11,13 @@ import {
   Platform,
   Modal,
   TextInput,
+  ToastAndroid,
 } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { getUsers, createUser, updateUser, deleteUser } from '../api/userApi';
+import { getUsers, createUser, updateUser, deleteUser, getTimezones } from '../api/userApi';
 import { getLocations } from '../api/locationApi';
+import { ScrollView } from 'react-native';
 
 interface User {
   id?: number | string;
@@ -28,6 +30,7 @@ interface User {
 export const UsersScreen: React.FC = (): React.ReactElement => {
   const [users, setUsers] = useState<User[]>([]);
   const [locations, setLocations] = useState<any[]>([]);
+  const [timezones, setTimezones] = useState<any[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<string | number | ''>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,13 +44,35 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
     email: '',
     role: 'admin',
     location_id: '',
+    timezone: 'Asia/Kolkata',
     password: '',
   });
+
+  // Helper function to show toast notifications
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(message, ToastAndroid.LONG);
+    } else {
+      Alert.alert(type === 'success' ? '✓ Success' : '✗ Error', message);
+    }
+  };
 
   useEffect(() => {
     loadUsers();
     loadLocations();
+    loadTimezones();
   }, []);
+
+  const loadTimezones = async () => {
+    try {
+      const res = await getTimezones();
+      if (Array.isArray(res?.data)) {
+        setTimezones(res.data);
+      }
+    } catch (err) {
+      console.warn('Failed to load timezones:', err);
+    }
+  };
 
   const loadUsers = async (locationArg?: any) => {
     setLoading(true);
@@ -88,6 +113,7 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
       email: '',
       role: 'admin',
       location_id: '',
+      timezone: 'Asia/Kolkata',
       password: '',
     });
     setModalMode('create');
@@ -101,6 +127,7 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
       email: user.email || '',
       role: user.role || 'admin',
       location_id: user.location_id || '',
+      timezone: user.timezone || 'Asia/Kolkata',
       password: '',
     });
     setModalMode('edit');
@@ -141,6 +168,7 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
         name: form.name.trim(),
         email: form.email.trim(),
         role: form.role,
+        timezone: form.timezone || 'Asia/Kolkata',
       };
 
       if (form.role === 'admin') {
@@ -153,16 +181,16 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
 
       if (modalMode === 'create') {
         await createUser(payload);
-        Alert.alert('Success', 'User has been created successfully');
+        showToast('User has been created successfully.');
       } else {
         await updateUser(form.id, payload);
-        Alert.alert('Success', 'User has been updated successfully');
+        showToast('User has been updated successfully.');
       }
       setShowModal(false);
       loadUsers();
     } catch (err: any) {
       const errorMessage = err.response?.data?.detail || err.response?.data?.error || err.message || 'Failed to save user';
-      Alert.alert('Error', errorMessage);
+      showToast(errorMessage, 'error');
       console.log('error', err.response?.data || err);
     } finally {
       setSubmitting(false);
@@ -178,10 +206,10 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
         onPress: async () => {
           try {
             await deleteUser(user.id as any);
-            Alert.alert('Success', 'User has been deleted');
+            showToast('User has been deleted successfully.');
             loadUsers();
           } catch (err: any) {
-            Alert.alert('Error', 'Unable to delete user');
+            showToast('Unable to delete user.', 'error');
           }
         },
       },
@@ -316,6 +344,7 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
               </TouchableOpacity>
             </View>
 
+            <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
             <View style={styles.formGroup}>
               <Text style={styles.formLabel}>Name *</Text>
               <TextInput
@@ -375,6 +404,25 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
             )}
 
             <View style={styles.formGroup}>
+              <Text style={styles.formLabel}>Time Region</Text>
+              <View style={styles.pickerContainer}>
+                <Picker
+                  selectedValue={form.timezone || 'Asia/Kolkata'}
+                  onValueChange={(value) => setForm((p: any) => ({ ...p, timezone: value }))}
+                  style={styles.picker}
+                >
+                  {timezones.map((tz) => (
+                    <Picker.Item
+                      key={tz.value}
+                      label={tz.label || tz.value}
+                      value={tz.value}
+                    />
+                  ))}
+                </Picker>
+              </View>
+            </View>
+
+            <View style={styles.formGroup}>
               <Text style={styles.formLabel}>
                 Password {modalMode === 'edit' && '(optional)'}
                 {modalMode === 'create' && ' *'}
@@ -388,6 +436,7 @@ export const UsersScreen: React.FC = (): React.ReactElement => {
               />
             </View>
 
+            </ScrollView>
             <View style={styles.modalActions}>
               <TouchableOpacity
                 style={styles.cancelButton}
@@ -613,6 +662,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     padding: 24,
     maxHeight: '90%',
+  },
+  scrollView: {
+    maxHeight: '65%',
   },
   modalHeader: {
     flexDirection: 'row',
